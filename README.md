@@ -105,7 +105,7 @@ well under a second instead of about five.
 
 ## Dependency compatibility
 
-The worker uses `vgi-python>=0.48.2,<0.49` and speaks **`vgi.v3` / `3.0.0`**.
+The worker uses `vgi-python>=0.49.0,<0.50` and speaks **`vgi.v3` / `3.1.0`**.
 Clients must use a matching native VGI extension; older `vgi.v2` extensions cannot
 attach. The native test runner pins `haybarn==2.0.0rc11`, whose community channel
 supplies the v3 extension (verified with `dc0cab9fa2`). The worker itself retains
