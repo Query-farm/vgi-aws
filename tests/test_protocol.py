@@ -48,7 +48,7 @@ def filters(op):
 
 def test_stdio_attach_and_catalog_discovery():
     assert VgiProtocol.protocol_name == "vgi.v3"
-    assert VgiProtocol.protocol_version == "3.1.0"
+    assert VgiProtocol.protocol_version == "3.2.0"
     with Client(WORKER, pool=None) as client:
         attach = client.catalog_attach(
             name="aws",

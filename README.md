@@ -105,10 +105,10 @@ well under a second instead of about five.
 
 ## Dependency compatibility
 
-The worker uses `vgi-python>=0.49.0,<0.50` and speaks **`vgi.v3` / `3.1.0`**.
+The worker uses `vgi-python>=0.50.0` and speaks **`vgi.v3` / `3.2.0`**.
 Clients must use a matching native VGI extension; older `vgi.v2` extensions cannot
 attach. The native test runner pins `haybarn==2.0.0rc11`, whose community channel
-supplies the v3 extension (verified with `dc0cab9fa2`). The worker itself retains
+supplies the v3 extension (verified with `7d716ef`). The worker itself retains
 the SDK's Haybarn 1.5 dependency: its `vgi.duckdb.standard.v1` filter evaluator
 requires that version. The SQL client and worker therefore run in separate
 environments.
