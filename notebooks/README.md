@@ -70,3 +70,12 @@ The complete fixture definitions are visible in
 [notebook_support.py](notebook_support.py). Domain retrieval and transformation
 remain in visible SQL cells. [STANDARD.md](STANDARD.md) describes the presentation
 conventions used across these examples.
+
+## SQL credential isolation
+
+The notebook creates Haybarn with a fresh temporary `secret_directory` and
+`allow_persistent_secrets=False` before attaching workers. It fully drains and
+checks an empty secret inventory, then creates only explicitly `TEMPORARY`
+public fixture secrets and verifies their `persistent=false`, `storage=memory`
+metadata. Cleanup removes the temporary directory after closing the connection.
+Existing user SQL secrets are neither read, modified nor deleted.
