@@ -123,3 +123,7 @@ then run the checks above. A botocore update also requires changing its exact pi
 in `pyproject.toml`, `aws_worker.py` and `serve.py`, followed by `make codegen`.
 Review the manifest diff: compared with 1.43.113, botocore 1.43.124 adds 71 operations
 and removes 47 along with the `finspace`, `finspace-data` and `tnb` service models.
+
+## Notebooks
+
+[Explore the executed EC2 inventory notebook](notebooks/README.md): use a local synthetic AWS fixture to compare instance state and Owner-tag coverage through the real worker.
