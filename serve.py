@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.13"
 # dependencies = [
-#     "vgi-python[http,haybarn,oauth]>=0.50.0",
+#     "vgi-python[http,haybarn,oauth]>=0.52.0",
 #     "vgi-rpc[sentry]>=0.53.1",
 #     "botocore==1.43.124",
 #     "jmespath>=1.1.0,<2",

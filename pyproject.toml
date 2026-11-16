@@ -24,7 +24,7 @@ dependencies = [
     # with "No DuckDB-compatible engine is installed".
     # The worker's filter evaluator needs the SDK-pinned 1.5 engine. Native v3
     # SQL integration runs Haybarn 2.0 separately (tools/test_native.py).
-    "vgi-python[http,haybarn]>=0.50.0",
+    "vgi-python[http,haybarn]>=0.52.0",
     "vgi-rpc>=0.53.1",
     # Pinned exactly: vgi_aws/manifest.json is generated from this version's service
     # models, and the worker refuses to start on any other. `make codegen` after a bump.
@@ -35,7 +35,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # The HTTP server deployment: inbound OAuth/JWT auth and Sentry.
-serve = ["vgi-python[http,haybarn,oauth]>=0.50.0", "vgi-rpc[sentry]>=0.53.1"]
+serve = ["vgi-python[http,haybarn,oauth]>=0.52.0", "vgi-rpc[sentry]>=0.53.1"]
 
 [dependency-groups]
 dev = [
