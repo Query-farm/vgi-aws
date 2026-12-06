@@ -19,3 +19,9 @@ duckdb_unittest_tempdir/
 .env
 *.local
 scratch/
+
+# Starter template
+.tools/
+.DS_Store
+.vgi-review-cache.json
+.vgi-sim-cache.json

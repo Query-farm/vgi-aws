@@ -43,9 +43,7 @@ def arrow_type(shape: Shape, cache: dict[str, pa.DataType]) -> pa.DataType:
     return _arrow_type(shape, (), set(), cache)
 
 
-def _arrow_type(
-    shape: Shape, stack: tuple[str, ...], cut: set[str], cache: dict[str, pa.DataType]
-) -> pa.DataType:
+def _arrow_type(shape: Shape, stack: tuple[str, ...], cut: set[str], cache: dict[str, pa.DataType]) -> pa.DataType:
     """``cut`` collects the enclosing shapes a recursion was cut at.
 
     A type is cached only if nothing was cut at a shape outside it: otherwise the
@@ -73,9 +71,7 @@ def _arrow_type(
     elif getattr(shape, "is_document_type", False) or not shape.members:
         result = pa.string()
     else:
-        result = pa.struct(
-            [pa.field(n, _arrow_type(m, nested, inner, cache)) for n, m in shape.members.items()]
-        )
+        result = pa.struct([pa.field(n, _arrow_type(m, nested, inner, cache)) for n, m in shape.members.items()])
     inner.discard(shape.name)
     if not inner:
         cache[shape.name] = result
@@ -98,7 +94,7 @@ def to_json(value: Any) -> str:
     return json.dumps(value, separators=(",", ":"), default=_json_default)
 
 
-def coerce(value: Any, type: pa.DataType) -> Any:
+def coerce(value: Any, type: pa.DataType) -> Any:  # noqa: A002 - mirrors pyarrow
     """Make a botocore response value acceptable to pyarrow for ``type``.
 
     Only used after pyarrow rejected a column as-is, which is the normal case for a
@@ -131,12 +127,12 @@ def coerce(value: Any, type: pa.DataType) -> Any:
     if pa.types.is_integer(type):
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
     if pa.types.is_floating(type):
         try:
             return float(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
     if pa.types.is_boolean(type):
         return value.lower() == "true" if isinstance(value, str) else bool(value)
@@ -154,11 +150,11 @@ def coerce(value: Any, type: pa.DataType) -> Any:
     return value
 
 
-def column(values: list[Any], type: pa.DataType) -> pa.Array:
+def column(values: list[Any], type: pa.DataType) -> pa.Array[Any]:  # noqa: A002 - mirrors pyarrow
     """An Arrow array of ``type`` from botocore response values."""
     try:
         return pa.array(values, type=type)
-    except (pa.ArrowInvalid, pa.ArrowTypeError, pa.ArrowNotImplementedError, TypeError, ValueError):
+    except pa.ArrowInvalid, pa.ArrowTypeError, pa.ArrowNotImplementedError, TypeError, ValueError:
         return pa.array([coerce(v, type) for v in values], type=type)
 
 

@@ -1,0 +1,23 @@
+# Private graders for the public vgi.agent_test_tasks in the worker's catalog metadata.
+# `vgi-lint lint --ai` runs an agent on each prompt and grades it with reference_sql/check_sql.
+# See https://github.com/Query-farm/vgi-lint-check (VGI920). Every task is answerable
+# without AWS credentials: functions bind offline, so DESCRIBE and duckdb_functions() grade them.
+tasks:
+  - name: vpc_cidr_column_type
+    reference_sql: >-
+      SELECT column_type FROM (DESCRIBE SELECT CidrBlock FROM aws.ec2.describe_vpcs)
+  - name: dynamodb_describe_table_function
+    reference_sql: >-
+      SELECT DISTINCT database_name || '.' || schema_name || '.' || function_name AS name
+      FROM duckdb_functions()
+      WHERE database_name = 'aws' AND schema_name = 'dynamodb' AND function_name = 'describe_table'
+  - name: iam_user_listing_columns
+    reference_sql: >-
+      SELECT count(*) AS columns FROM (DESCRIBE SELECT * FROM aws.iam.list_users)
+  - name: region_column
+    reference_sql: >-
+      SELECT column_name FROM (DESCRIBE SELECT * FROM aws.sts.get_caller_identity)
+      WHERE column_name = '_aws_region'
+  - name: lambda_list_functions_runtime
+    reference_sql: >-
+      SELECT column_type FROM (DESCRIBE SELECT Runtime FROM aws.lambda.list_functions)

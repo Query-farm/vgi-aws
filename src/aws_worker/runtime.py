@@ -34,8 +34,8 @@ import pyarrow as pa
 from botocore.exceptions import BotoCoreError, ClientError
 from vgi.arguments import Arg
 from vgi.cache_control import CacheControl
-from vgi.invocation import GlobalInitResponse
-from vgi.protocol import BindResponse, VgiOutputCollector
+from vgi.invocation import BindResponse, GlobalInitResponse
+from vgi.protocol import VgiOutputCollector
 from vgi.table_filter_pushdown import deserialize_filters
 from vgi.table_function import (
     BindParams,
@@ -175,9 +175,7 @@ def _cache_control(op: Operation, args: Any, options: AttachOptions, *, lateral:
 
 
 def _error_mode(args: Any, options: AttachOptions) -> str:
-    return (
-        parse_error_mode(getattr(args, "region_errors", None), what="region_errors") or options.region_errors
-    )
+    return parse_error_mode(getattr(args, "region_errors", None), what="region_errors") or options.region_errors
 
 
 # ---------------------------------------------------------------------------
@@ -198,8 +196,7 @@ class _CommonArgs:
         str | None,
         Arg(
             "region",
-            doc="Region(s) to call: one name, a comma-separated list, or 'all'. "
-            "Default: the attachment's regions.",
+            doc="Region(s) to call: one name, a comma-separated list, or 'all'. Default: the attachment's regions.",
             default=None,
         ),
     ] = None
@@ -210,6 +207,7 @@ class _CommonArgs:
             doc="'fail' or 'skip': whether a failing region fails a multi-region query "
             "or is left out with a warning. Default: the attachment's setting.",
             default=None,
+            choices=("fail", "skip"),
         ),
     ] = None
     cache_ttl: Annotated[
@@ -227,9 +225,12 @@ def _args_class(op: Operation) -> type:
     """Required members positional (model order), optional members and the common args named."""
     fields: list[Any] = []
     for i, arg in enumerate(op.required_arguments):
-        fields.append((arg.name, Annotated[arg.python_type, Arg(i, doc=arg.doc, arrow_type=arg.arrow_type)]))
+        kind: Any = arg.python_type
+        spec = Arg(i, doc=arg.doc, arrow_type=arg.arrow_type, **arg.constraints)
+        fields.append((arg.name, Annotated[kind, spec]))
     for arg in op.optional_arguments:
-        annotation = Annotated[arg.python_type | None, Arg(arg.name, doc=arg.doc, default=None)]
+        kind = arg.python_type
+        annotation = Annotated[kind | None, Arg(arg.name, doc=arg.doc, default=None, **arg.constraints)]
         fields.append((arg.name, annotation, dataclasses.field(default=None)))
     # Nothing compares, prints or documents these classes, and _CommonArgs.__init__
     # serves them all, so generate none of that: dataclass would otherwise exec an
@@ -288,9 +289,7 @@ def make_scan(op: Operation) -> type[TableFunctionGenerator[Any, None]]:
         def on_init(cls, params: InitParams[Any]) -> GlobalInitResponse:
             options = AttachOptions.from_bytes(params.attach_opaque_data)
             creds = credentials.from_secrets(params.secrets, options)
-            targets = regions.resolve(
-                op, options, creds, argument=params.args.region, filtered=_pushed_regions(params)
-            )
+            targets = regions.resolve(op, options, creds, argument=params.args.region, filtered=_pushed_regions(params))
             soft = len(targets) > 1 and _error_mode(params.args, options) == "skip"
             params.storage.queue_push(
                 [json.dumps({"r": region, "t": None, "soft": soft}).encode() for region in targets]
@@ -312,7 +311,7 @@ def make_scan(op: Operation) -> type[TableFunctionGenerator[Any, None]]:
                     return task, exc
 
             while True:
-                tasks = []
+                tasks: list[dict[str, Any]] = []
                 while len(tasks) < CONCURRENCY and (item := params.storage.queue_pop()) is not None:
                     tasks.append(json.loads(item))
                 if not tasks:
@@ -386,9 +385,7 @@ def make_lateral(op: Operation) -> type[RowTransformFunction[Any]]:
             return BindResponse(output_schema=schema)
 
         @classmethod
-        def process(
-            cls, params: ProcessParams[Any], state: None, batch: pa.RecordBatch, out: OutputCollector
-        ) -> None:
+        def process(cls, params: ProcessParams[Any], state: None, batch: pa.RecordBatch, out: OutputCollector) -> None:
             options = AttachOptions.from_bytes(params.attach_opaque_data)
             creds = credentials.from_secrets(params.secrets, options)
             targets = regions.resolve(op, options, creds, argument=params.args.region)
@@ -400,9 +397,7 @@ def make_lateral(op: Operation) -> type[RowTransformFunction[Any]]:
             keys: list[tuple[Any, ...] | None] = [
                 None if any(v is None for v in row) else tuple(row) for row in zip(*columns, strict=True)
             ]
-            jobs = [
-                (key, region) for key in dict.fromkeys(k for k in keys if k is not None) for region in targets
-            ]
+            jobs = [(key, region) for key in dict.fromkeys(k for k in keys if k is not None) for region in targets]
 
             def fetch(job: tuple[tuple[Any, ...], str]) -> Any:
                 key, region = job
@@ -432,8 +427,8 @@ def make_lateral(op: Operation) -> type[RowTransformFunction[Any]]:
 
             region_rows: list[tuple[str, list[dict[str, Any]]]] = []
             parent_rows: list[int] = []
-            for i, key in enumerate(keys):
-                for region, rows in found.get(key, ()) if key is not None else ():
+            for i, row_key in enumerate(keys):
+                for region, rows in found.get(row_key, []) if row_key is not None else []:
                     region_rows.append((region, rows))
                     parent_rows.extend([i] * len(rows))
             emit = cast(Callable[..., None], out.emit)
@@ -449,4 +444,5 @@ def make_lateral(op: Operation) -> type[RowTransformFunction[Any]]:
 
 
 def make_function(op: Operation) -> type[TableFunctionGenerator[Any, None]] | type[RowTransformFunction[Any]]:
+    """The VGI function class for an operation: a scan or a lateral lookup."""
     return make_lateral(op) if op.required_arguments else make_scan(op)

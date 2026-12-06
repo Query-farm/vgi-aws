@@ -1,4 +1,4 @@
-"""Generate ``vgi_aws/manifest.json`` from the installed botocore service models.
+"""Generate ``src/aws_worker/manifest.json`` from the installed botocore service models.
 
 The manifest holds the *decisions* the worker cannot safely make at startup, one
 entry per exposed operation:
@@ -17,7 +17,7 @@ itself, which is why the manifest is stamped with the botocore version and
 pyproject.toml pins it.
 
     python tools/generate_manifest.py            # report only
-    python tools/generate_manifest.py --emit     # write vgi_aws/manifest.json
+    python tools/generate_manifest.py --emit     # write src/aws_worker/manifest.json
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import botocore.session
 from botocore import xform_name
 from botocore.model import OperationModel, Shape
 
-MANIFEST = Path(__file__).resolve().parent.parent / "vgi_aws" / "manifest.json"
+MANIFEST = Path(__file__).resolve().parent.parent / "src" / "aws_worker" / "manifest.json"
 
 #: An operation is exposed only if its name starts with one of these. AWS models
 #: carry no read-only flag, so the verb is the gate; DENY removes the exceptions.
@@ -96,11 +96,7 @@ def _as_list(value: Any) -> list[str]:
 
 
 def _is_row_struct(shape: Shape) -> bool:
-    return (
-        shape.type_name == "structure"
-        and bool(shape.members)
-        and not getattr(shape, "is_document_type", False)
-    )
+    return shape.type_name == "structure" and bool(shape.members) and not getattr(shape, "is_document_type", False)
 
 
 def _resolve(shape: Shape, path: str) -> Shape | None:
@@ -197,7 +193,7 @@ def build() -> tuple[dict[str, Any], collections.Counter[str], list[str]]:
         model = session.get_service_model(service)
         try:
             paginators = loader.load_service_model(service, "paginators-1", model.api_version)["pagination"]
-        except Exception:  # noqa: BLE001 - a service without a paginators file
+        except Exception:
             paginators = {}
         endpoint = partition["services"].get(model.endpoint_prefix, {})
         regions = session.get_available_regions(service)
@@ -262,9 +258,7 @@ def build() -> tuple[dict[str, Any], collections.Counter[str], list[str]]:
                 entry["once"] = True
 
             if entry["name"] in names:
-                raise SystemExit(
-                    f"{service}: {op_name} and {names[entry['name']]} both map to {entry['name']}"
-                )
+                raise SystemExit(f"{service}: {op_name} and {names[entry['name']]} both map to {entry['name']}")
             names[entry["name"]] = op_name
             ops[op_name] = entry
             stats["exposed"] += 1
@@ -299,7 +293,7 @@ def dump(manifest: dict[str, Any]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--emit", action="store_true", help="write vgi_aws/manifest.json")
+    parser.add_argument("--emit", action="store_true", help="write src/aws_worker/manifest.json")
     parser.add_argument("--dropped", action="store_true", help="list operations dropped as unpageable")
     args = parser.parse_args()
 

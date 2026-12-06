@@ -35,12 +35,15 @@ GLOBAL_REGION = "aws-global"
 COMMON_ARGS = ("region", "region_errors", "cache_ttl")
 
 #: DuckDB reserved words (``duckdb_keywords()``), unusable as bare argument names.
-_SQL_RESERVED = set(
-    "all analyse analyze and any array as asc asymmetric both case cast check collate column constraint "
-    "create default deferrable desc describe distinct do else end except false fetch for foreign from group "
-    "having in initially intersect into lambda lateral leading limit not null offset on only or order pivot "
-    "pivot_longer pivot_wider placing primary qualify references returning select show some summarize "
-    "symmetric table then to trailing true union unique unpivot using variadic when where window with".split()
+SQL_RESERVED = frozenset(
+    (  # noqa: SIM905 - one word list, wrapped
+        "all analyse analyze and any array as asc asymmetric both case cast check collate column "
+        "constraint create default deferrable desc describe distinct do else end except false fetch for "
+        "foreign from group having in initially intersect into lambda lateral leading limit not null "
+        "offset on only or order pivot pivot_longer pivot_wider placing primary qualify references "
+        "returning select show some summarize symmetric table then to trailing true union unique unpivot "
+        "using variadic when where window with"
+    ).split()
 )
 
 _TAGS = re.compile(r"<[^>]+>")
@@ -79,8 +82,23 @@ class Argument:
         return str
 
     @property
+    def constraints(self) -> dict[str, Any]:
+        """Machine-readable limits from the model: an enum's values, a number's bounds."""
+        kind = self.shape.type_name
+        values = tuple(dict.fromkeys(str(v) for v in getattr(self.shape, "enum", None) or ()))
+        if kind == "string" and len(values) > 1:
+            return {"choices": values}
+        if kind in ("integer", "long"):
+            meta = self.shape.metadata
+            bounds = {k: int(meta[m]) for k, m in (("ge", "min"), ("le", "max")) if m in meta}
+            return bounds
+        return {}
+
+    @property
     def arrow_type(self) -> pa.DataType:
-        return {int: pa.int64(), bool: pa.bool_(), float: pa.float64()}.get(self.python_type, pa.string())
+        """The Arrow type of the SQL argument."""
+        types: dict[type, pa.DataType] = {int: pa.int64(), bool: pa.bool_(), float: pa.float64()}
+        return types.get(self.python_type, pa.string())
 
 
 @dataclass(frozen=True)
@@ -104,10 +122,12 @@ class Operation:
 
     @property
     def qualified(self) -> str:
+        """``service.OperationName``, unique across the catalog."""
         return f"{self.service}.{self.op_name}"
 
     @cached_property
     def description(self) -> str:
+        """The operation's AWS documentation as one line of text."""
         return plain_text(self.model.documentation) or f"AWS {self.service} {self.op_name}."
 
     @cached_property
@@ -122,7 +142,8 @@ class Operation:
 
     @cached_property
     def output_schema(self) -> pa.Schema:
-        fields = [pa.field(REGION_COLUMN, pa.string(), nullable=False)]
+        """The result columns: ``_aws_region`` and the row shape's members."""
+        fields: list[pa.Field[Any]] = [pa.field(REGION_COLUMN, pa.string(), nullable=False)]
         shape = self.row_shape
         if shape is not None:
             # A page of a paged response is a row; its cursor is plumbing, not data.
@@ -148,7 +169,7 @@ class Operation:
             name = re.sub(r"\W", "_", member)
             if name[0].isdigit():
                 name = "_" + name
-            while keyword.iskeyword(name) or name.lower() in _SQL_RESERVED or name.lower() in taken:
+            while keyword.iskeyword(name) or name.lower() in SQL_RESERVED or name.lower() in taken:
                 name += "_"
             taken.add(name.lower())
             member_shape = shape.members[member]
@@ -165,10 +186,12 @@ class Operation:
 
     @property
     def required_arguments(self) -> tuple[Argument, ...]:
+        """The positional, per-row arguments."""
         return tuple(a for a in self.arguments if a.required)
 
     @property
     def optional_arguments(self) -> tuple[Argument, ...]:
+        """The named arguments."""
         return tuple(a for a in self.arguments if not a.required)
 
 
@@ -177,18 +200,17 @@ class ManifestError(RuntimeError):
 
 
 def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, Any]:
-    manifest = json.loads(path.read_text())
+    """The committed manifest, checked against the installed botocore."""
+    manifest: dict[str, Any] = json.loads(path.read_text())
     if manifest["botocore"] != botocore.__version__:
         raise ManifestError(
-            f"vgi_aws/manifest.json was generated from botocore {manifest['botocore']} but botocore "
+            f"aws_worker/manifest.json was generated from botocore {manifest['botocore']} but botocore "
             f"{botocore.__version__} is installed. Install the pinned version, or run `make codegen`."
         )
     return manifest
 
 
-def load_operations(
-    manifest: dict[str, Any] | None = None, *, services: set[str] | None = None
-) -> Iterator[Operation]:
+def load_operations(manifest: dict[str, Any] | None = None, *, services: set[str] | None = None) -> Iterator[Operation]:
     """Every exposed operation, in manifest order. ``services`` limits which are loaded."""
     manifest = manifest if manifest is not None else load_manifest()
     session = botocore.session.get_session()

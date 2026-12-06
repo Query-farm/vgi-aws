@@ -12,8 +12,8 @@ os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
 os.environ.pop("AWS_PROFILE", None)
 os.environ.pop("AWS_DEFAULT_PROFILE", None)
 
-from vgi_aws import credentials  # noqa: E402
-from vgi_aws.worker import main  # noqa: E402
+from aws_worker import credentials
+from aws_worker.worker import main
 
 
 def forbidden(*args, **kwargs):
@@ -36,9 +36,7 @@ ec2.add_response("describe_vpcs", {"Vpcs": [{"VpcId": "vpc-1"}], "NextToken": "n
 ec2.add_response("describe_vpcs", {"Vpcs": [{"VpcId": "vpc-2"}]}, {"NextToken": "next"})
 ec2.activate()
 dynamodb = Stubber(clients["dynamodb"])
-dynamodb.add_response(
-    "describe_table", {"Table": {"TableName": "table", "ItemCount": 7}}, {"TableName": "table"}
-)
+dynamodb.add_response("describe_table", {"Table": {"TableName": "table", "ItemCount": 7}}, {"TableName": "table"})
 dynamodb.activate()
 
 

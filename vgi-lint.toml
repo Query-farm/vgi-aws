@@ -1,0 +1,109 @@
+# vgi-lint settings for this worker: https://github.com/Query-farm/vgi-lint-check
+# `make lint-explain`, `vgi-lint lint` in this directory, and CI's metadata job all
+# read this file. Look up a rule with `vgi-lint explain VGI123`; print the metadata tag
+# contract with `vgi-lint spec`.
+
+# The worker to attach, relative to this directory. Build it first with `make build`.
+location = ".venv/bin/vgi-aws-worker"
+
+fail_on = "info"
+
+# Every function calls the AWS API and needs real AWS credentials, so the execution
+# rules (VGI9xx) cannot run in CI or on a machine without an AWS account. The static
+# gate is the real gate. test/sql runs the worker end to end against a local moto server.
+[execution]
+enabled = false
+
+# This catalog is generated from botocore's service models: 8,000+ operations in 418
+# services, with AWS's own names. The waivers below are for rules whose fix would mean
+# renaming or reshaping the AWS API itself.
+#
+# Waive a finding only with a kind and a reason, so the waiver can be audited:
+#   domain-exemption  permanent and legitimate for this worker
+#   deferred          a real defect you will fix; add expires = "YYYY-MM-DD"
+#   timing            slow or flaky because of the environment, not the metadata
+#   tooling-bug       the linter is wrong; report it upstream
+[[ignore]]
+code = "VGI117"
+kind = "domain-exemption"
+reason = "one schema per AWS service mirrors the API; ec2 alone has 280 read operations"
+
+[[ignore]]
+code = "VGI136"
+kind = "domain-exemption"
+reason = "table names are botocore operation names, kept verbatim so the AWS docs apply"
+
+[[ignore]]
+code = "VGI137"
+kind = "domain-exemption"
+reason = "function names are botocore operation names, kept verbatim so the AWS docs apply"
+
+[[ignore]]
+code = "VGI142"
+kind = "domain-exemption"
+reason = "list_/get_/describe_ are the AWS operation verbs; dropping them would collide (list_x vs describe_x) and break the 1:1 mapping to the AWS docs"
+
+[[ignore]]
+code = "VGI144"
+kind = "domain-exemption"
+reason = "table names are AWS operation names; AWS mixes singular and plural"
+
+[[ignore]]
+code = "VGI205"
+kind = "domain-exemption"
+reason = "column names are AWS member names; different services type the same member name differently"
+
+[[ignore]]
+code = "VGI313"
+kind = "domain-exemption"
+reason = "argument descriptions are AWS's own documentation, which names types such as Boolean in prose"
+
+[[ignore]]
+code = "VGI314"
+kind = "domain-exemption"
+reason = "function descriptions are AWS's own operation documentation, which mentions request members"
+
+[[ignore]]
+code = "VGI317"
+kind = "domain-exemption"
+reason = "enum and numeric-range arguments declare choices/ge/le from the botocore model; the rest are free-form JSON (Filters) or strings whose AWS docs merely mention example values"
+
+[[ignore]]
+code = "VGI131"
+kind = "domain-exemption"
+reason = "column comments are AWS's own member documentation; units are as AWS documents them"
+
+[[ignore]]
+code = "VGI417"
+kind = "domain-exemption"
+reason = "vgi.result_columns_schema spells out deeply nested AWS response types (STRUCT of LIST of STRUCT); the types alone exceed 4,000 characters for a few operations"
+
+[[ignore]]
+code = "VGI520"
+kind = "domain-exemption"
+reason = "8,000+ generated operations; agent tasks cover representative services, and every call needs live AWS credentials"
+
+[[ignore]]
+code = "VGI806"
+kind = "domain-exemption"
+reason = "AWS API responses declare no row identity or constraints"
+
+[[ignore]]
+code = "VGI807"
+kind = "domain-exemption"
+reason = "AWS API responses declare no row identity; the identifying member differs per operation and is not unique across regions"
+
+[[ignore]]
+code = "VGI134"
+kind = "domain-exemption"
+reason = "one table per parameterless AWS read operation; schemas group them by service"
+
+[[ignore]]
+code = "VGI135"
+kind = "domain-exemption"
+reason = "one function per read-only AWS operation (8,000+); schemas group them by service"
+
+[[ignore]]
+code = "VGI315"
+kind = "domain-exemption"
+reason = "argument names are AWS request member names; different services type the same name differently"

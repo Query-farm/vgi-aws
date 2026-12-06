@@ -34,7 +34,7 @@ S3_SECRET_TYPE = "s3"
 DEFAULT_SCOPE = "s3://"
 
 #: Set to 0/1 to forbid/allow falling back to the worker's own AWS credentials.
-#: Unset: allowed over stdio, forbidden over HTTP (see worker.main_http).
+#: Unset: allowed over stdio, forbidden over HTTP (see worker.main).
 AMBIENT_ENV = "VGI_AWS_AMBIENT_CREDENTIALS"
 
 _CONFIG = Config(
@@ -62,16 +62,19 @@ class Credentials:
 
     @property
     def ambient(self) -> bool:
+        """Whether these are the worker's own credential chain rather than a secret's keys."""
         return not self.access_key
 
 
 def ambient_allowed() -> bool:
+    """Whether the worker may fall back to its own AWS credential chain."""
     return os.environ.get(AMBIENT_ENV, "1") not in ("0", "false", "no", "")
 
 
 def _text(fields: dict[str, Any], key: str) -> str:
-    value = fields.get(key)
-    value = value.as_py() if hasattr(value, "as_py") else value
+    value: Any = fields.get(key)
+    if hasattr(value, "as_py"):
+        value = value.as_py()
     return "" if value is None else str(value)
 
 

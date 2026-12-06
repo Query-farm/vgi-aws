@@ -5,9 +5,9 @@ import pyarrow as pa
 import pytest
 from vgi.table_function import ResolvedSecrets, SecretsAccessor
 
-from vgi_aws import credentials
-from vgi_aws.credentials import Credentials, CredentialsError, from_secrets, request_secret
-from vgi_aws.options import AttachOptions
+from aws_worker import credentials
+from aws_worker.credentials import Credentials, CredentialsError, from_secrets, request_secret
+from aws_worker.options import AttachOptions
 
 
 def test_named_secret_requests_and_reads_arrow_values():
@@ -65,10 +65,7 @@ def test_client_cache_isolates_identity_region_and_endpoint(monkeypatch):
     assert credentials.client("s3", "us-east-1", creds, AttachOptions()) is first
     assert credentials.client("s3", "eu-west-1", creds, AttachOptions()) is not first
     assert credentials.client("s3", "us-east-1", Credentials("other", "secret"), AttachOptions()) is not first
-    assert (
-        credentials.client("s3", "us-east-1", creds, AttachOptions(endpoint_url="http://localhost"))
-        is not first
-    )
+    assert credentials.client("s3", "us-east-1", creds, AttachOptions(endpoint_url="http://localhost")) is not first
     assert session.create_client.call_count == 4
 
 
@@ -89,9 +86,7 @@ def test_assume_role_refreshes_before_expiry(monkeypatch):
     creds = Credentials("source", "secret")
     assert credentials._assume(creds, options, "aws-global").access_key == "assumed"
     credentials._assume(creds, options, "aws-global")
-    sts.assume_role.assert_called_once_with(
-        RoleArn=options.role_arn, RoleSessionName="vgi-aws", ExternalId="external"
-    )
+    sts.assume_role.assert_called_once_with(RoleArn=options.role_arn, RoleSessionName="vgi-aws", ExternalId="external")
     monkeypatch.setattr(credentials.time, "time", lambda: (now + timedelta(minutes=56)).timestamp())
     credentials._assume(creds, options, "aws-global")
     assert sts.assume_role.call_count == 2

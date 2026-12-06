@@ -8,8 +8,8 @@ import pyarrow as pa
 import pytest
 from botocore.stub import Stubber
 
-from vgi_aws import runtime
-from vgi_aws.options import AttachOptions
+from aws_worker import runtime
+from aws_worker.options import AttachOptions
 
 
 class Queue:
@@ -142,7 +142,7 @@ def test_scan_region_error_policy(operations, aws_client, monkeypatch, mode, tar
         bad_stub.add_client_error("describe_vpcs", "AccessDenied", "denied", expected_params={})
         scan.on_init(call)
         if fails:
-            with pytest.raises(runtime.AwsError, match="eu-west-1.*AccessDenied"):
+            with pytest.raises(runtime.AwsError, match=r"eu-west-1.*AccessDenied"):
                 scan.process(call, None, out)
         else:
             scan.process(call, None, out)
@@ -160,21 +160,15 @@ def test_lateral_deduplicates_maps_parent_rows_and_skips_nulls(operations, aws_c
     batch = pa.record_batch([["table", None, "table"]], names=["TableName"])
     out = Output()
     with Stubber(client) as stub:
-        stub.add_response(
-            "describe_table", {"Table": {"TableName": "table", "ItemCount": 7}}, {"TableName": "table"}
-        )
+        stub.add_response("describe_table", {"Table": {"TableName": "table", "ItemCount": 7}}, {"TableName": "table"})
         runtime.make_lateral(op).process(call, None, batch, out)
         stub.assert_no_pending_responses()
     assert out.metadata[0]["parent_rows"] == [0, 2]
     assert [r["Table"]["ItemCount"] for r in out.batches[0].to_pylist()] == [7, 7]
 
 
-@pytest.mark.parametrize(
-    ("code", "fails"), [("ResourceNotFoundException", False), ("AccessDeniedException", True)]
-)
-def test_lateral_missing_resource_is_empty_but_permission_error_fails(
-    operations, aws_client, monkeypatch, code, fails
-):
+@pytest.mark.parametrize(("code", "fails"), [("ResourceNotFoundException", False), ("AccessDeniedException", True)])
+def test_lateral_missing_resource_is_empty_but_permission_error_fails(operations, aws_client, monkeypatch, code, fails):
     op = operations["dynamodb.DescribeTable"]
     client = aws_client("dynamodb")
     monkeypatch.setattr(runtime.credentials, "client", lambda *args: client)
@@ -200,9 +194,7 @@ def test_sensitive_results_are_never_cached(operations):
     ).no_store
     ordinary = replace(op, sensitive=False)
     assert (
-        runtime._cache_control(
-            ordinary, SimpleNamespace(cache_ttl=0), AttachOptions(cache_ttl=60), lateral=True
-        )
+        runtime._cache_control(ordinary, SimpleNamespace(cache_ttl=0), AttachOptions(cache_ttl=60), lateral=True)
         is None
     )
 

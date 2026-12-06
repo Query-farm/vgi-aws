@@ -48,7 +48,7 @@ def filters(op):
 
 def test_stdio_attach_and_catalog_discovery():
     assert VgiProtocol.protocol_name == "vgi.v3"
-    assert VgiProtocol.protocol_version == "3.3.0"
+    assert VgiProtocol.protocol_version == "3.4.0"
     with Client(WORKER, pool=None) as client:
         attach = client.catalog_attach(
             name="aws",
@@ -93,6 +93,8 @@ def test_stdio_rejects_missing_credentials():
             data_version_spec=None,
             implementation_version=None,
         )
-    with Client(WORKER, pool=None, attach_opaque_data=attach.attach_opaque_data) as client:
-        with pytest.raises(ClientError, match="No AWS credentials"):
-            list(client.table_function(function_name="describe_vpcs", schema_path=["ec2"]))
+    with (
+        Client(WORKER, pool=None, attach_opaque_data=attach.attach_opaque_data) as client,
+        pytest.raises(ClientError, match="No AWS credentials"),
+    ):
+        list(client.table_function(function_name="describe_vpcs", schema_path=["ec2"]))

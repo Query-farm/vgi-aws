@@ -2,9 +2,9 @@ from dataclasses import replace
 
 import pytest
 
-from vgi_aws import regions
-from vgi_aws.credentials import Credentials
-from vgi_aws.options import AttachOptions, OptionError, parse_regions
+from aws_worker import regions
+from aws_worker.credentials import Credentials
+from aws_worker.options import AttachOptions, OptionError, parse_regions
 
 
 @pytest.mark.parametrize(

@@ -1,48 +1,26 @@
 [project]
-name = "vgi-aws"
+name = "vgi-aws-worker"
 version = "0.1.0"
-description = "A read-only VGI (Vector Gateway Interface) worker exposing the AWS API to DuckDB/SQL"
+description = "Read-only AWS API for DuckDB: every read-only operation of every AWS service as a SQL function (VGI worker)."
 readme = "README.md"
-license = "MIT"
+license = "0BSD"
+license-files = ["LICENSE"]
 authors = [{ name = "Query Farm", email = "hello@query.farm" }]
-keywords = ["vgi", "duckdb", "arrow", "sql", "aws", "boto", "cloud", "inventory"]
-classifiers = [
-    "Development Status :: 3 - Alpha",
-    "Intended Audience :: Developers",
-    "Intended Audience :: System Administrators",
-    "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.13",
-    "Topic :: Database",
-    "Typing :: Typed",
-]
-requires-python = ">=3.13"
+keywords = ["vgi", "duckdb", "arrow", "sql", "aws", "botocore", "cloud", "inventory"]
+requires-python = ">=3.14"
 dependencies = [
-    # Haybarn is not optional: vgi-python binds a pushed-down WHERE clause with an
-    # in-process DuckDB engine, and without one every filtered scan fails at runtime
-    # with "No DuckDB-compatible engine is installed".
-    # The worker's filter evaluator needs the SDK-pinned 1.5 engine. Native v3
-    # SQL integration runs Haybarn 2.0 separately (tools/test_native.py).
-    "vgi-python[http,haybarn]>=0.52.0",
-    "vgi-rpc>=0.53.1",
-    # Pinned exactly: vgi_aws/manifest.json is generated from this version's service
-    # models, and the worker refuses to start on any other. `make codegen` after a bump.
+    # [http] adds the HTTP transport (`--http`) used by Docker deploys; [oauth] adds the
+    # JWT verification that Orchard hosted mode (VGI_ORCHARD_HOSTED=1) needs.
+    # [haybarn] is a runtime dependency, not a dev one: every scan uses filter
+    # pushdown, and vgi-python binds a pushed-down WHERE clause with an in-process
+    # engine. Without it every filtered query fails with "No DuckDB-compatible engine".
+    # SDK bumps go through the template (minor bumps can raise the protocol).
+    "vgi-python[http,oauth,haybarn]>=0.55.3,<0.56",
+    # Pinned exactly: src/aws_worker/manifest.json is generated from this version's
+    # service models, and the worker refuses to start on any other. `make codegen` after a bump.
     "botocore==1.43.124",
     "jmespath>=1.1.0,<2",
     "pyarrow>=26.0.1",
-]
-
-[project.optional-dependencies]
-# The HTTP server deployment: inbound OAuth/JWT auth and Sentry.
-serve = ["vgi-python[http,haybarn,oauth]>=0.52.0", "vgi-rpc[sentry]>=0.53.1"]
-
-[dependency-groups]
-dev = [
-    "pytest>=9.2.0",
-    "pytest-cov>=7.1.0",
-    # Pinned to a minor: the rule set is version-dependent.
-    "ruff>=0.17.3,<0.18",
 ]
 
 [project.urls]
@@ -52,37 +30,92 @@ Repository = "https://github.com/Query-farm/vgi-aws"
 Issues = "https://github.com/Query-farm/vgi-aws/issues"
 
 [project.scripts]
-vgi-aws = "vgi_aws.worker:main"
-vgi-aws-http = "vgi_aws.worker:main_http"
+vgi-aws-worker = "aws_worker.worker:main"
+
+[dependency-groups]
+dev = [
+    "vgi-python[haybarn]>=0.55.3,<0.56",
+    "pytest>=8.4",
+    "pytest-cov>=7.1.0",
+    "mypy>=1.18",
+    "ruff>=0.14",
+    "pyarrow-stubs>=20.0",
+    # The local AWS the SQL tests (test/sql) run against: test/mock_aws/server.py.
+    "moto[server]>=5.1",
+]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["vgi_aws"]
+packages = ["src/aws_worker"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "D"]
+# RUF012: the SDK declares metadata as plain class attributes on `class Meta`.
+# D401: docstrings here name what a function returns ("The regions to call") by design.
+ignore = ["D203", "D213", "RUF012", "D401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]
+"test/*" = ["D"]
+"tools/*" = ["D"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["src", "tests", "examples"]
+
+[[tool.mypy.overrides]]
+module = ["vgi.*", "vgi_rpc.*"]
+follow_untyped_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "conftest",
+    "stub_worker",
+    "test_catalog_worker",
+    "test_credentials",
+    "test_manifest",
+    "test_meta",
+    "test_options_regions",
+    "test_protocol",
+    "test_runtime",
+    "test_shapes",
+]
+# The unit tests predate strict typing and drive the SDK with stand-in objects;
+# their bodies are left untyped.
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+check_untyped_defs = false
+disable_error_code = ["method-assign", "attr-defined", "no-untyped-def", "no-untyped-call"]
+
+[[tool.mypy.overrides]]
+module = ["botocore.*", "jmespath.*", "moto.*"]
+ignore_missing_imports = true
+
+[tool.pydoclint]
+style = "google"
+arg-type-hints-in-docstring = false
+check-return-types = false
+check-yield-types = false
+allow-init-docstring = true
+skip-checking-short-docstrings = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
-addopts = "-m 'not native'"
-markers = ["native: SQL integration with the installed DuckDB VGI extension"]
+pythonpath = [".", "src"]
 
 [tool.coverage.run]
 branch = true
-source = ["vgi_aws", "tools.generate_manifest"]
+source = ["aws_worker", "tools.generate_manifest"]
 
 [tool.coverage.report]
 show_missing = true
 fail_under = 90
-
-[tool.ruff]
-line-length = 110
-target-version = "py313"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
-
-[tool.mypy]
-python_version = "3.13"
-ignore_missing_imports = true

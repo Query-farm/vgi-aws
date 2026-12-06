@@ -5,8 +5,8 @@ import socket
 import botocore.session
 import pytest
 
-from vgi_aws import credentials
-from vgi_aws.operations import load_operations
+from aws_worker import credentials
+from aws_worker.operations import load_operations
 
 
 @pytest.fixture(autouse=True)
@@ -32,8 +32,7 @@ def isolated_aws(monkeypatch, tmp_path):
 @pytest.fixture(scope="session")
 def operations():
     return {
-        op.qualified: op
-        for op in load_operations(services={"ec2", "s3", "iam", "sts", "dynamodb", "secretsmanager"})
+        op.qualified: op for op in load_operations(services={"ec2", "s3", "iam", "sts", "dynamodb", "secretsmanager"})
     }
 
 

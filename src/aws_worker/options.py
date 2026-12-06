@@ -43,6 +43,7 @@ def parse_regions(text: str | None, *, what: str) -> tuple[str, ...]:
 
 
 def parse_error_mode(text: str | None, *, what: str) -> str:
+    """``'fail'``, ``'skip'``, or ``''`` when unset."""
     mode = (text or "").strip().lower()
     if mode and mode not in REGION_ERROR_MODES:
         raise OptionError(f"{what}: expected 'fail' or 'skip', got {text!r}")
@@ -63,6 +64,8 @@ class AttachOptions:
 
     @staticmethod
     def from_attach(options: dict[str, Any]) -> AttachOptions:
+        """Validate the ATTACH options."""
+
         def text(key: str) -> str:
             value = options.get(key)
             return "" if value is None else str(value).strip()
@@ -86,10 +89,12 @@ class AttachOptions:
         )
 
     def to_bytes(self) -> bytes:
+        """The options as the attachment's opaque data."""
         return json.dumps(asdict(self), separators=(",", ":")).encode()
 
     @staticmethod
     def from_bytes(data: bytes | None) -> AttachOptions:
+        """The options from the attachment's opaque data (defaults when there is none)."""
         if not data:
             return AttachOptions()
         raw = json.loads(data.decode())

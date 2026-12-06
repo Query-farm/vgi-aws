@@ -6,7 +6,7 @@ import pyarrow as pa
 import pytest
 from botocore.model import ShapeResolver
 
-from vgi_aws.shapes import arrow_type, column, input_value, to_json
+from aws_worker.shapes import arrow_type, column, input_value, to_json
 
 
 @pytest.mark.parametrize(
@@ -57,7 +57,7 @@ def test_recursive_shapes_and_service_local_cache():
         ([[{"x": 1}]], pa.list_(pa.string()), [['{"x":1}']]),
     ],
 )
-def test_response_coercion(values, type, expected):
+def test_response_coercion(values, type, expected):  # noqa: A002
     assert column(values, type).to_pylist() == expected
 
 

@@ -1,0 +1,135 @@
+# name: test/sql/aws.test
+# description: SQL-level tests for the aws worker against a local moto server, run through DuckDB by ci/run-integration.sh
+# group: [aws]
+
+require vgi
+
+require-env AWS_WORKER
+
+require-env AWS_MOCK_ENDPOINT
+
+# The s3 secret type, which carries AWS credentials, comes from httpfs.
+statement ok
+LOAD httpfs;
+
+statement ok
+CREATE SECRET mock_keys (TYPE s3, KEY_ID 'testing', SECRET 'testing', REGION 'us-east-1');
+
+statement ok
+ATTACH 'aws' AS aws (TYPE vgi, LOCATION '{AWS_WORKER}', endpoint_url '{AWS_MOCK_ENDPOINT}', regions 'us-east-1');
+
+# ------------------------------------------------------------ discovery (offline)
+
+# Functions bind without calling AWS: their columns are known from botocore's models.
+query T
+SELECT column_type FROM (DESCRIBE SELECT CidrBlock FROM aws.ec2.describe_vpcs);
+----
+VARCHAR
+
+query T
+SELECT column_name FROM (DESCRIBE SELECT * FROM aws.iam.list_users) WHERE column_name = '_aws_region';
+----
+_aws_region
+
+# Column comments come from the AWS documentation.
+query I
+SELECT count(*) > 0 FROM duckdb_columns() WHERE database_name = 'aws' AND schema_name = 'ec2'
+  AND table_name = 'describe_vpcs' AND column_name = 'CidrBlock' AND comment LIKE '%CIDR%';
+----
+true
+
+# ------------------------------------------------------------ scans (tables)
+
+query T
+SELECT _aws_region FROM aws.ec2.describe_vpcs WHERE CidrBlock = '10.10.0.0/16';
+----
+us-east-1
+
+# Tags are nested as in the API.
+query T
+SELECT t.Value FROM aws.ec2.describe_vpcs, unnest(Tags) AS u(t) WHERE CidrBlock = '10.10.0.0/16' AND t.Key = 'Name';
+----
+test-us-east-1
+
+# region := fans out to several regions; _aws_region says where each row came from.
+query TT
+SELECT _aws_region, CidrBlock FROM aws.ec2.describe_vpcs(region := 'us-east-1,eu-west-1')
+WHERE CidrBlock LIKE '10.%' ORDER BY _aws_region;
+----
+eu-west-1	10.20.0.0/16
+us-east-1	10.10.0.0/16
+
+# A WHERE on _aws_region chooses the regions called.
+query T
+SELECT CidrBlock FROM aws.ec2.describe_vpcs WHERE _aws_region = 'eu-west-1' AND CidrBlock LIKE '10.%';
+----
+10.20.0.0/16
+
+# IAM is global: one call, labelled aws-global.
+query TT
+SELECT _aws_region, string_agg(UserName, ',' ORDER BY UserName) FROM aws.iam.list_users GROUP BY ALL;
+----
+aws-global	alice,bob,carol
+
+query T
+SELECT Account FROM aws.sts.get_caller_identity;
+----
+123456789012
+
+# ------------------------------------------------------------ lateral lookups
+
+query I
+SELECT d."Table".ItemCount >= 0 FROM aws.dynamodb.describe_table('orders') AS d;
+----
+true
+
+# Per-row lookups over another query's rows.
+query T
+SELECT d."Table".TableName
+FROM (SELECT unnest(TableNames) AS name FROM aws.dynamodb.list_tables) AS t,
+     aws.dynamodb.describe_table(t.name) AS d
+ORDER BY 1;
+----
+customers
+orders
+
+# A lookup of something that does not exist returns no rows.
+query I
+SELECT count(*) FROM aws.dynamodb.describe_table('no-such-table');
+----
+0
+
+# Scan items are maps, not structures, so each response page is one row.
+query II
+SELECT "Count", len(Items) FROM aws.dynamodb.scan('orders');
+----
+3	3
+
+# ------------------------------------------------------------ argument checks
+
+# Enum arguments declare their choices; a value outside them fails at bind.
+statement error
+SELECT * FROM aws.dynamodb.scan('orders', Select_ := 'EVERYTHING');
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM aws.ec2.describe_vpcs(region_errors := 'loud');
+----
+<REGEX>:.*region_errors.*
+
+statement error
+SELECT * FROM aws.ec2.describe_vpcs(region := 'mars-north-1x');
+----
+<REGEX>:.*region.*
+
+# ------------------------------------------------------------ credentials
+
+# An attachment naming a secret that does not exist fails with a message naming it.
+statement ok
+ATTACH 'aws' AS nokeys (TYPE vgi, LOCATION '{AWS_WORKER}', endpoint_url '{AWS_MOCK_ENDPOINT}', secret 'missing_keys');
+
+statement error
+SELECT * FROM nokeys.sts.get_caller_identity;
+----
+<REGEX>:.*missing_keys.*
