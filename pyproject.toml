@@ -18,7 +18,7 @@ dependencies = [
     "vgi-python[http,oauth,haybarn]>=0.55.3,<0.56",
     # Pinned exactly: src/aws_worker/manifest.json is generated from this version's
     # service models, and the worker refuses to start on any other. `make codegen` after a bump.
-    "botocore==1.43.124",
+    "botocore==1.44.18",
     "jmespath>=1.1.0,<2",
     "pyarrow>=26.0.1",
 ]
